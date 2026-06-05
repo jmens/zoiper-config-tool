@@ -1,0 +1,21 @@
+{
+  "name": "zoiper-device-import",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Import all sipgate REGISTER devices of an account into Zoiper5 Config.xml",
+  "scripts": {
+    "import": "tsx src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
