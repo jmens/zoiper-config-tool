@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Import all sipgate REGISTER devices of an account into Zoiper5 Config.xml",
   "scripts": {
-    "import": "tsx src/cli.ts",
+    "import": "tsx src/cli.ts import",
+    "delete": "tsx src/cli.ts delete",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

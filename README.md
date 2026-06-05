@@ -11,6 +11,13 @@ into `Config.xml`:
 
 Accounts belonging to other sipgate accounts are left untouched.
 
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `import` | Sync an account's REGISTER devices from the sipgate API into `Config.xml`. |
+| `delete` | Remove **all** Zoiper accounts of a numeric account prefix from `Config.xml` (local only, no API call). |
+
 ## Requirements
 
 - Node ≥ 18 (uses the global `fetch`).
@@ -37,6 +44,25 @@ npm run import -- --env dev --bearer "<token>"
 # 4. Start Zoiper — the devices register and Zoiper re-encrypts the passwords.
 ```
 
+### Delete all phones of an account
+
+Removes every Zoiper account of the given numeric prefix from `Config.xml` (no API call):
+
+```bash
+# Close Zoiper first.
+npm run delete -- --account 1126461 --dry-run   # preview
+npm run delete -- --account 1126461              # apply
+```
+
+```text
+Account 1126461:
+  delete:    1126461e7, 1126461e2, 1126461e8
+  untouched: 8 (other accounts)
+  active account repointed to: Z8a5043452d08f642108246e
+
+Written /home/you/.Zoiper5/Config.xml (backup: /home/you/.Zoiper5/Config.xml.bak-delete-20260605153000).
+```
+
 ## Authentication
 
 Exactly one of the two is required:
@@ -54,9 +80,10 @@ npm run import -- --env live --api-key "abcd1234:my-secret-token"
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--env <dev\|live>` | — (**required**) | Environment. Derives the API base URL and the SIP proxy. |
-| `--bearer <token>` | — | OAuth bearer token (mutually exclusive with `--api-key`). |
-| `--api-key <id:token>` | — | Personal access token, sent as HTTP Basic. |
+| `--env <dev\|live>` | — (**required for `import`**) | Environment. Derives the API base URL and the SIP proxy. |
+| `--bearer <token>` | — | `import`: OAuth bearer token (mutually exclusive with `--api-key`). |
+| `--api-key <id:token>` | — | `import`: personal access token, sent as HTTP Basic. |
+| `--account <prefix>` | — (**required for `delete`**) | Numeric account id whose accounts to delete, e.g. `1126461`. |
 | `--config <path>` | `~/.Zoiper5/Config.xml` | Path to the Zoiper config file. |
 | `--domain <host>` | from `--env` | Override the SIP domain. |
 | `--proxy <host>` | from `--env` | Override the SIP outbound proxy. |

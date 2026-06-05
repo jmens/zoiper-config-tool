@@ -25,6 +25,18 @@ export interface MergeResult {
   summary: MergeSummary;
 }
 
+export interface DeleteSummary {
+  deleted: string[];
+  /** Number of accounts left untouched (other accounts). */
+  untouched: number;
+  repointedActiveTo?: string;
+}
+
+export interface DeleteResult {
+  xml: string;
+  summary: DeleteSummary;
+}
+
 interface ParsedAccount {
   raw: string;
   username: string;
@@ -73,6 +85,27 @@ function splitConfig(xml: string): Section {
   };
 }
 
+/** Re-renders the inner content of <accounts> from a list of account blocks. */
+function assembleInner(blocks: string[]): string {
+  return blocks.length ? `\n    ${blocks.join("\n    ")}\n  ` : "\n  ";
+}
+
+/**
+ * Repoints the active-account pointer in <general> if it referenced a deleted account.
+ * The pointer is a self-contained <account>IDENT</account>; SIP accounts have child elements.
+ */
+function repointActive(
+  head: string,
+  deletedIdents: Set<string>,
+  survivingBlocks: string[],
+): { head: string; repointedTo?: string } {
+  if (deletedIdents.size === 0) return { head };
+  const pointer = head.match(/<account>([^<>\s]+)<\/account>/);
+  if (!pointer || !deletedIdents.has(pointer[1]!)) return { head };
+  const survivingIdent = survivingBlocks.map((b) => firstGroup(b, "ident")).find((id) => id.length > 0) ?? "";
+  return { head: head.replace(pointer[0], `<account>${survivingIdent}</account>`), repointedTo: survivingIdent };
+}
+
 /**
  * Merges the API REGISTER devices into the Zoiper Config.xml.
  *
@@ -82,8 +115,8 @@ function splitConfig(xml: string): Section {
  * accounts are left untouched.
  */
 export function mergeDevices(xml: string, devices: RegisterDevice[], opts: MergeOptions): MergeResult {
-  const { head, tail, accountsInner } = splitConfig(xml);
-  const existing = parseAccounts(accountsInner);
+  const section = splitConfig(xml);
+  const existing = parseAccounts(section.accountsInner);
 
   const managedPrefixes = new Set<string>();
   for (const d of devices) {
@@ -143,20 +176,38 @@ export function mergeDevices(xml: string, devices: RegisterDevice[], opts: Merge
     seen.add(device.username);
   }
 
-  let newHead = head;
-  if (deletedIdents.size > 0) {
-    // The active-account pointer in <general> is a self-contained <account>IDENT</account>.
-    const pointer = newHead.match(/<account>([^<>\s]+)<\/account>/);
-    if (pointer && deletedIdents.has(pointer[1]!)) {
-      const survivingIdent = resultBlocks
-        .map((b) => firstGroup(b, "ident"))
-        .find((id) => id.length > 0);
-      const replacement = survivingIdent ?? "";
-      newHead = newHead.replace(pointer[0], `<account>${replacement}</account>`);
-      summary.repointedActiveTo = replacement;
+  const { head, repointedTo } = repointActive(section.head, deletedIdents, resultBlocks);
+  if (repointedTo !== undefined) summary.repointedActiveTo = repointedTo;
+
+  return { xml: `${head}${assembleInner(resultBlocks)}${section.tail}`, summary };
+}
+
+/**
+ * Deletes every Zoiper account belonging to the given numeric account prefix
+ * (e.g. "1126461" removes 1126461e2, 1126461e7, ...). Accounts of other prefixes
+ * are left untouched. The active-account pointer is repointed if it referenced a
+ * deleted account.
+ */
+export function deleteAccountDevices(xml: string, prefix: string): DeleteResult {
+  const section = splitConfig(xml);
+  const existing = parseAccounts(section.accountsInner);
+
+  const summary: DeleteSummary = { deleted: [], untouched: 0 };
+  const deletedIdents = new Set<string>();
+  const resultBlocks: string[] = [];
+
+  for (const acc of existing) {
+    if (accountPrefix(acc.username) === prefix) {
+      summary.deleted.push(acc.username);
+      if (acc.ident) deletedIdents.add(acc.ident);
+    } else {
+      resultBlocks.push(acc.raw);
+      summary.untouched++;
     }
   }
 
-  const newInner = `\n    ${resultBlocks.join("\n    ")}\n  `;
-  return { xml: `${newHead}${newInner}${tail}`, summary };
+  const { head, repointedTo } = repointActive(section.head, deletedIdents, resultBlocks);
+  if (repointedTo !== undefined) summary.repointedActiveTo = repointedTo;
+
+  return { xml: `${head}${assembleInner(resultBlocks)}${section.tail}`, summary };
 }

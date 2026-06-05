@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountPrefix, mergeDevices, type MergeOptions } from "./config-xml.js";
+import { accountPrefix, deleteAccountDevices, mergeDevices, type MergeOptions } from "./config-xml.js";
 import type { RegisterDevice } from "./types.js";
 
 function fixture(activeIdent: string): string {
@@ -127,5 +127,32 @@ describe("mergeDevices safety with empty device list", () => {
     expect(result.xml).toContain("1126461e7");
     expect(result.xml).toContain("1126461e2");
     expect(result.xml).toContain("3924186e5");
+  });
+});
+
+describe("deleteAccountDevices", () => {
+  it("should_delete_all_accounts_of_the_given_prefix", () => {
+    const result = deleteAccountDevices(fixture("IDENT_FOREIGN"), "1126461");
+    expect(result.summary.deleted.sort()).toEqual(["1126461e2", "1126461e7"]);
+  });
+
+  it("should_keep_accounts_of_other_prefixes", () => {
+    const result = deleteAccountDevices(fixture("IDENT_FOREIGN"), "1126461");
+    expect(result.summary.untouched).toBe(1);
+    expect(result.xml).toContain("<username>3924186e5</username>");
+    expect(result.xml).not.toContain("1126461e7");
+    expect(result.xml).not.toContain("1126461e2");
+  });
+
+  it("should_repoint_active_when_it_belonged_to_a_deleted_account", () => {
+    const result = deleteAccountDevices(fixture("IDENT_E7"), "1126461");
+    expect(result.summary.repointedActiveTo).toBe("IDENT_FOREIGN");
+    expect(result.xml).toContain("<account>IDENT_FOREIGN</account>");
+  });
+
+  it("should_change_nothing_for_an_unknown_prefix", () => {
+    const result = deleteAccountDevices(fixture("IDENT_E7"), "9999999");
+    expect(result.summary.deleted).toEqual([]);
+    expect(result.summary.untouched).toBe(3);
   });
 });
